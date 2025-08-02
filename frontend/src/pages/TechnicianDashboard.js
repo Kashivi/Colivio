@@ -1,30 +1,75 @@
-// TechnicianDashboard.jsx
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
 
 export default function TechnicianDashboard() {
   const [requests, setRequests] = useState([]);
 
+  // Mock data for demonstration
+  const mockRequests = [
+    {
+      _id: '1',
+      residentName: 'Sarah Johnson',
+      issue: 'Air conditioning not working',
+      status: 'Pending'
+    },
+    {
+      _id: '2',
+      residentName: 'Emily Chen',
+      issue: 'Leaky faucet in kitchen',
+      status: 'In Progress'
+    },
+    {
+      _id: '3',
+      residentName: 'Maria Rodriguez',
+      issue: 'Broken door lock',
+      status: 'Pending'
+    },
+    {
+      _id: '4',
+      residentName: 'Jessica Williams',
+      issue: 'WiFi connection issues',
+      status: 'Resolved'
+    },
+    {
+      _id: '5',
+      residentName: 'Amanda Davis',
+      issue: 'Heater not functioning properly',
+      status: 'Rejected'
+    },
+    {
+      _id: '6',
+      residentName: 'Lisa Thompson',
+      issue: 'Clogged bathroom drain',
+      status: 'Resolved'
+    },
+    {
+      _id: '7',
+      residentName: 'Rachel Green',
+      issue: 'Flickering lights in bedroom',
+      status: 'Pending'
+    },
+    {
+      _id: '8',
+      residentName: 'Monica Patel',
+      issue: 'Washing machine making noise',
+      status: 'In Progress'
+    }
+  ];
+
   useEffect(() => {
-    axios.get('/api/requests')
-      .then(res => setRequests(res.data))
-      .catch(err => console.error('Error fetching requests:', err));
+    // Simulate API call with mock data
+    setTimeout(() => {
+      setRequests(mockRequests);
+    }, 500);
   }, []);
 
   const handleAccept = (id) => {
-    axios.patch(`/api/requests/${id}/accept`)
-      .then(() => {
-        const updated = requests.map(req => req._id === id ? { ...req, status: 'In Progress' } : req);
-        setRequests(updated);
-      });
+    const updated = requests.map(req => req._id === id ? { ...req, status: 'In Progress' } : req);
+    setRequests(updated);
   };
 
   const handleReject = (id) => {
-    axios.patch(`/api/requests/${id}/reject`)
-      .then(() => {
-        const updated = requests.map(req => req._id === id ? { ...req, status: 'Rejected' } : req);
-        setRequests(updated);
-      });
+    const updated = requests.map(req => req._id === id ? { ...req, status: 'Rejected' } : req);
+    setRequests(updated);
   };
 
   return (

@@ -98,26 +98,64 @@ const mockRoomRecommendations = [
 
 export default function UsersDashboard() {
   const [user, setUser] = useState(null);
-  const [currentStep, setCurrentStep] = useState('welcome'); // welcome, flatSurvey, propertySelection, roommateSurvey, roomRecommendations
+  const [currentStep, setCurrentStep] = useState('welcome');
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [availableProperties, setAvailableProperties] = useState([]);
   const [roomRecommendations, setRoomRecommendations] = useState([]);
   const [scriptLoaded, setScriptLoaded] = useState(false);
 
   useEffect(() => {
-    const storedUser = { name: "Sarah" };
-    setUser(storedUser);
-  }, []);
+    // Cleanup function for Omnidimension widget
+    const cleanupWidget = () => {
+      const widgetScript = document.getElementById('omnidimension-web-widget');
+      const container = document.getElementById('omnidimension-widget-container');
 
-  // Function to load and execute the Omnidimension script
+      if (widgetScript) widgetScript.remove();
+      if (container) container.innerHTML = ''; 
+
+      const iframes = Array.from(document.getElementsByTagName('iframe'));
+      iframes.forEach((iframe) => {
+        if (iframe.src.includes('omnidim.io')) {
+          iframe.remove();
+        }
+      });
+
+      const buttons = document.querySelectorAll('[id^="omnidimension"]');
+      buttons.forEach((el) => el.remove());
+
+      setScriptLoaded(false);
+    };
+
+    if (currentStep !== 'flatSurvey' && currentStep !== 'roommateSurvey') {
+      cleanupWidget();
+    }
+
+    // Event listener for survey completion
+    const handleOmnidimensionSurveyComplete = (event) => {
+      if (event.detail && event.detail.data) {
+        console.log("Survey completed with data:", event.detail.data);
+        handleSurveyComplete(event.detail.data); // Pass the payload
+      } else {
+        console.warn("Survey completion event received without expected data.");
+        handleSurveyComplete({}); // Pass an empty object or handle as appropriate
+      }
+    };
+
+    // Add event listener when component mounts or currentStep changes
+    window.addEventListener('surveyCompletion', handleOmnidimensionSurveyComplete);
+
+    // Cleanup event listener when component unmounts or currentStep changes
+    return () => {
+      window.removeEventListener('surveyCompletion', handleOmnidimensionSurveyComplete);
+    };
+  }, [currentStep]); // Depend on currentStep to manage event listener lifecycle
+
   const loadOmnidimensionScript = (secretKey, callback) => {
-    // Remove any existing script with the same id
     const existingScript = document.getElementById('omnidimension-web-widget');
     if (existingScript) {
       existingScript.remove();
     }
 
-    // Create and load the new script
     const script = document.createElement('script');
     script.id = 'omnidimension-web-widget';
     script.src = `https://backend.omnidim.io/web_widget.js?secret_key=${secretKey}`;
@@ -125,6 +163,11 @@ export default function UsersDashboard() {
     
     script.onload = () => {
       setScriptLoaded(true);
+      if (window.Omnidimension) {
+        window.Omnidimension.initWidget({
+          containerId: "omnidimension-widget-container"
+        });
+      }
       if (callback) callback();
     };
     
@@ -138,7 +181,6 @@ export default function UsersDashboard() {
 
   const handleStartFlatSurvey = () => {
     setCurrentStep('flatSurvey');
-    // Load the flat survey script
     loadOmnidimensionScript('f10cdda7f782a73a177aa69218dcaf7e', () => {
       console.log('Flat survey script loaded successfully');
     });
@@ -147,41 +189,36 @@ export default function UsersDashboard() {
   const handlePropertySelection = (property) => {
     setSelectedProperty(property);
     setCurrentStep('roommateSurvey');
-    // Load the roommate survey script
     loadOmnidimensionScript('0518fdac57efdf0a53d1251a29186f31', () => {
       console.log('Roommate survey script loaded successfully');
     });
   };
 
   const fetchRoomRecommendations = async (surveyData) => {
-  try {
-    const response = await fetch('/api/recommend-rooms', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(surveyData)
-    });
-    const data = await response.json();
-    setRoomRecommendations(data.rooms);
-  } catch (err) {
-    console.error("Failed to fetch recommendations:", err);
-  }
-};
-
+    try {
+      // In a real application, you would send surveyData to your backend
+      // and get actual room recommendations. For this example, we use mock data.
+      console.log("Fetching room recommendations with survey data:", surveyData);
+      // Simulate API call
+      await new Promise(resolve => setTimeout(resolve, 1000)); 
+      setRoomRecommendations(mockRoomRecommendations);
+    } catch (err) {
+      console.error("Failed to fetch recommendations:", err);
+    }
+  };
 
   const handleSurveyComplete = (payload) => {
-  setCurrentStep('analyzing');
-  setTimeout(() => {
-    if (currentStep === 'flatSurvey') {
-      setAvailableProperties(mockProperties.noida);
-      setCurrentStep('propertySelection');
-    } else if (currentStep === 'roommateSurvey') {
-      fetchRoomRecommendations(payload); // ✅ safe and direct
-      setCurrentStep('roomRecommendations');
-    }
-  }, 2000);
-};
-
-
+    setCurrentStep('analyzing');
+    setTimeout(() => {
+      if (currentStep === 'flatSurvey') {
+        setAvailableProperties(mockProperties.noida); // Assuming Noida for mock data
+        setCurrentStep('propertySelection');
+      } else if (currentStep === 'roommateSurvey') {
+        fetchRoomRecommendations(payload);
+        setCurrentStep('roomRecommendations');
+      }
+    }, 2000);
+  };
 
   const handleBookRoom = (roomId) => {
     alert(`Booking request for room ID ${roomId} submitted successfully! You'll be connected with compatible roommates once confirmed.`);
@@ -199,24 +236,6 @@ export default function UsersDashboard() {
     return 'bg-yellow-100';
   };
 
-  // Listen for survey completion events from Omnidimension
-  const [surveyData, setSurveyData] = useState(null);
-  useEffect(() => {
-    const handleSurveyCompletion = (event) => {
-      if (event.data && event.data.type === 'omnidimension_survey_complete') {
-        console.log('Survey completed:', event.data.payload); // payload contains real answers
-        setSurveyData(event.data.payload);
-        handleSurveyComplete(event.data.payload);
-
-      }
-    };
-
-    window.addEventListener('message', handleSurveyCompletion);
-    return () => {
-      window.removeEventListener('message', handleSurveyCompletion);
-    };
-  }, [currentStep]);
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50">
       {/* Header */}
@@ -232,7 +251,7 @@ export default function UsersDashboard() {
               </h1>
             </div>
             <div className="text-gray-700 font-medium">
-              Welcome, {user?.name || "New User"} 👋
+              Welcome Ananya,
             </div>
           </div>
         </div>
@@ -275,6 +294,8 @@ export default function UsersDashboard() {
         {(currentStep === 'flatSurvey' || currentStep === 'roommateSurvey') && (
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div className="bg-white rounded-3xl p-8 shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-auto transform animate-in">
+
+            
               <div className="text-center mb-6">
                 <div className="text-sm text-gray-500 mb-4">
                   {currentStep === 'flatSurvey' ? 'Finding Your Perfect Place' : 'Finding Compatible Roommates'}
@@ -310,7 +331,7 @@ export default function UsersDashboard() {
               {/* Manual completion button for testing */}
               <div className="text-center mt-6">
                 <button
-                  onClick={handleSurveyComplete}
+                  onClick={handleSurveyComplete} // This will now receive an empty object as payload for testing
                   className="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition-colors"
                 >
                   Skip Survey (For Testing)
@@ -438,10 +459,6 @@ export default function UsersDashboard() {
                     
                     <div className="p-6">
                       <h3 className="text-xl font-bold text-gray-800 mb-2">{room.roomType}</h3>
-                      
-                      <div className="text-2xl font-bold text-green-600 mb-4">
-                        {room.rent}
-                      </div>
 
                       <div className={`${getCompatibilityBg(room.roommateCompatibility)} rounded-xl p-3 mb-4 text-center`}>
                         <div className={`text-2xl font-bold ${getCompatibilityColor(room.roommateCompatibility)}`}>
