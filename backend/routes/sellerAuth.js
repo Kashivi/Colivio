@@ -31,20 +31,25 @@ router.post('/login', async (req, res) => {
     // Mock seller data for testing
     const mockSellers = [
       { _id: '1', name: 'Neha', email: 'neha@example.com', password: 'seller123' },
-      { _id: '2', name: 'Priya Seller', email: 'priya@seller.com', password: 'test123' }
+      { _id: '2', name: 'Priya Seller', email: 'priya@seller.com', password: 'test123' },
+      { _id: '3', name: 'System Admin', email: 'admin@colivio.com', password: 'admin2025' }
     ];
 
     let seller;
     try {
       seller = await Seller.findOne({ email });
+      if (!seller) {
+        console.log('Seller not found in database, checking mock data');
+        seller = mockSellers.find(s => s.email === email);
+      }
     } catch (dbError) {
-      console.log('Database not connected, using mock seller data');
+      console.log('Database error, using mock seller data');
       seller = mockSellers.find(s => s.email === email);
     }
 
     console.log('Found seller:', seller); // Debug log
 
-    if (!seller) return res.status(400).json({ message: 'Seller not found' });
+    if (!seller) return res.status(401).json({ message: 'Invalid credentials' });
 
     // For mock data, do simple password comparison
     let isMatch;
@@ -63,11 +68,14 @@ router.post('/login', async (req, res) => {
       { expiresIn: '1h' }
     );
 
+    // Check if this is an admin user
+    const isAdmin = seller.email === 'admin@colivio.com';
+    
     res.json({
       message: 'Login successful',
       token,
-      role: 'seller',
-      seller: {
+      role: isAdmin ? 'admin' : 'seller',
+      [isAdmin ? 'user' : 'seller']: {
         id: seller._id,
         name: seller.name,
         email: seller.email

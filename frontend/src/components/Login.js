@@ -62,16 +62,26 @@ const Login = () => {
   const handleLoginSuccess = (response, expectedRole, route) => {
     const userData = response.data.user || response.data.technician || response.data.seller || response.data.admin;
 
+    // Handle admin role specially
+    if (response.data.role === 'admin') {
+      localStorage.setItem('token', response.data.token);
+      localStorage.setItem('user', JSON.stringify(userData));
+      navigate('/admin-dashboard');
+      return;
+    }
+
     if (response.data.role === expectedRole) {
       localStorage.setItem('token', response.data.token);
       localStorage.setItem('user', JSON.stringify(userData));
 
-      // ✅ Redirect based on email (only for user login)
+      // ✅ Redirect based on email and role
       if (expectedRole === 'user') {
-        if (userData.email === 'adminuser@gmail.com') {
-          navigate('/existing-dashboard'); // special predefined user
+        if (userData.email === 'admin@colivio.com' || userData.email === 'adminuser@gmail.com') {
+          navigate('/admin-dashboard'); // Admin users
+        } else if (userData.email === 'adminuser@gmail.com') {
+          navigate('/existing-dashboard'); // Legacy admin user
         } else {
-          navigate('/user-dashboard'); // all other users
+          navigate('/user-dashboard'); // Regular users
         }
       } else {
         // ✅ For other roles, use their default routes

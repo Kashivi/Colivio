@@ -14,9 +14,10 @@ import UsersDashboard from "./pages/UsersDashboard";
 import UserRegister from "./components/UserRegister";
 import SellerSignup from "./components/SellerSignup";
 import TechnicianSignup from "./components/TechnicianSignup";
-import AdminSignup from "./components/AdminSignup";
+
 import SignupSelector from "./components/SignupSelector";
 import TechnicianDashBoard from "./pages/TechnicianDashboard";
+import AdminDashboard from "./pages/AdminDashboard";
 import mockProperties from "./pages/mockProperties";
 import ExistingUserDashboard from "./pages/ExistingUserDashboard";
 
@@ -30,13 +31,13 @@ function App() {
         <Route path="/register" element={<UserRegister />} />
         <Route path="/seller/signup" element={<SellerSignup />} />
         <Route path="/technician/signup" element={<TechnicianSignup />} />
-        <Route path="/admin/signup" element={<AdminSignup />} />
         <Route path="/dashboard" element={<SellerDashboard />} />
         <Route path="/upload-listing" element={<UploadListing />} />
         <Route path="/listings" element={<Listings />} />
         <Route path="/applications" element={<Applications />} />
         <Route path="/user-dashboard" element={<UsersDashboard />} />
         <Route path="/technician-dashboard" element={<TechnicianDashBoard />} />
+        <Route path="/admin-dashboard" element={<AdminDashboard />} />
         <Route path="/mock-properties" element={<mockProperties />} />
         <Route path="/existing-dashboard" element={<ExistingUserDashboard />} />
       </Routes>

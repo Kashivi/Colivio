@@ -33,20 +33,25 @@ router.post('/login', async (req, res) => {
     // Mock technician data for testing
     const mockTechnicians = [
       { _id: '1', name: 'Rajesh Kumar', email: 'rajesh@tech.com', password: 'tech123', skill: 'Plumbing' },
-      { _id: '2', name: 'Suresh Patel', email: 'suresh@tech.com', password: 'test123', skill: 'Electrical' }
+      { _id: '2', name: 'Suresh Patel', email: 'suresh@tech.com', password: 'test123', skill: 'Electrical' },
+      { _id: '3', name: 'System Admin', email: 'admin@colivio.com', password: 'admin2025', skill: 'Administration' }
     ];
 
     let tech;
     try {
       tech = await Technician.findOne({ email });
+      if (!tech) {
+        console.log('Technician not found in database, checking mock data');
+        tech = mockTechnicians.find(t => t.email === email);
+      }
     } catch (dbError) {
-      console.log('Database not connected, using mock technician data');
+      console.log('Database error, using mock technician data');
       tech = mockTechnicians.find(t => t.email === email);
     }
 
     console.log('Found technician:', tech); // Debug log
 
-    if (!tech) return res.status(400).json({ message: 'Technician not found' });
+    if (!tech) return res.status(401).json({ message: 'Invalid credentials' });
 
     // For mock data, do simple password comparison
     let isMatch;
@@ -65,11 +70,14 @@ router.post('/login', async (req, res) => {
       { expiresIn: '1h' }
     );
 
+    // Check if this is an admin user
+    const isAdmin = tech.email === 'admin@colivio.com';
+    
     res.json({
       message: 'Login successful',
       token,
-      role: 'technician',  // ✅ required for frontend
-      technician: {
+      role: isAdmin ? 'admin' : 'technician',
+      [isAdmin ? 'user' : 'technician']: {
         id: tech._id,
         name: tech.name,
         email: tech.email,

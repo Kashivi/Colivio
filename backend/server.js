@@ -44,6 +44,11 @@ app.use("/api/technician", technicianAuthRoutes);
 const roommateRoutes = require("./routes/roommateRoutes");
 app.use("/api/omnidium", roommateRoutes);
 
+// Test endpoint
+app.get("/api/test", (req, res) => {
+  res.json({ message: "Server is working!", timestamp: new Date().toISOString() });
+});
+
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
