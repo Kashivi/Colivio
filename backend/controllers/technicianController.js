@@ -1,57 +1,44 @@
-const express = require('express');
-const router = express.Router();
-const Request = require('../models/Request');
+// Technician actions on maintenance requests. Mounted under /api/maintenance
+// (see routes/maintenanceRoutes.js), behind protect + allow(...).
+const MaintenanceRequest = require('../models/MaintenanceRequest');
+const { notFound } = require('../utils/http');
 
-// Get all service requests
-router.get('/', async (req, res) => {
-  try {
-    const requests = await Request.find();
-    res.json(requests);
-  } catch (error) {
-    res.status(500).json({ message: 'Error fetching requests' });
-  }
-});
+// Atomically apply `update` if the request still matches `condition`;
+// otherwise answer 404 (doesn't exist) or 409 (wrong state / not yours).
+const transition = async (req, res, condition, update, conflictMessage) => {
+  const updated = await MaintenanceRequest.findOneAndUpdate(
+    { _id: req.params.id, ...condition },
+    update,
+    { new: true, runValidators: true }
+  );
+  if (updated) return res.json(updated);
+  if (!(await MaintenanceRequest.exists({ _id: req.params.id }))) return notFound(res, 'Request');
+  return res.status(409).json({ message: conflictMessage });
+};
 
-// Accept request
-router.patch('/:id/accept', async (req, res) => {
-  try {
-    const updated = await Request.findByIdAndUpdate(
-      req.params.id,
-      { status: 'In Progress' },
-      { new: true }
-    );
-    res.json(updated);
-  } catch (error) {
-    res.status(500).json({ message: 'Error updating request' });
-  }
-});
+// Technician takes an unassigned pending request.
+exports.accept = (req, res) =>
+  transition(
+    req, res,
+    { status: 'Pending', assignedTo: null },
+    { status: 'In Progress', assignedTo: req.user.id },
+    'Only unassigned pending requests can be accepted'
+  );
 
-// Reject request
-router.patch('/:id/reject', async (req, res) => {
-  try {
-    const updated = await Request.findByIdAndUpdate(
-      req.params.id,
-      { status: 'Rejected' },
-      { new: true }
-    );
-    res.json(updated);
-  } catch (error) {
-    res.status(500).json({ message: 'Error updating request' });
-  }
-});
+// Technician/admin declines a pending request.
+exports.reject = (req, res) =>
+  transition(
+    req, res,
+    { status: 'Pending' },
+    { status: 'Rejected' },
+    'Only pending requests can be rejected'
+  );
 
-// Resolve request (optional)
-router.patch('/:id/resolve', async (req, res) => {
-  try {
-    const updated = await Request.findByIdAndUpdate(
-      req.params.id,
-      { status: 'Resolved' },
-      { new: true }
-    );
-    res.json(updated);
-  } catch (error) {
-    res.status(500).json({ message: 'Error resolving request' });
-  }
-});
-
-module.exports = router;
+// The assigned technician (or an admin) marks an in-progress request resolved.
+exports.resolve = (req, res) =>
+  transition(
+    req, res,
+    req.user.role === 'admin' ? { status: 'In Progress' } : { status: 'In Progress', assignedTo: req.user.id },
+    { status: 'Resolved', resolvedAt: new Date() },
+    'Only in-progress requests assigned to you can be resolved'
+  );
