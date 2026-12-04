@@ -3,6 +3,15 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { Heart, Mail, Lock, Eye, EyeOff, Sparkles, Shield, Users, Home } from 'lucide-react';
 
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000';
+
+const ROLE_ROUTES = {
+  admin: '/admin-dashboard',
+  user: '/user-dashboard',
+  technician: '/technician-dashboard',
+  seller: '/dashboard',
+};
+
 const Login = () => {
   const [form, setForm] = useState({ email: '', password: '' });
   const [message, setMessage] = useState('');
@@ -20,78 +29,27 @@ const Login = () => {
     setMessage('');
 
     try {
-      // Try user login first
-      const userRes = await axios.post(
-        'http://localhost:5000/api/user/login',
-        form
-      );
-      handleLoginSuccess(userRes, 'user', '/user-dashboard');
-    } catch (userError) {
-      if (userError.response?.status === 401 || userError.response?.status === 400) {
-        try {
-          // Try technician login
-          const techRes = await axios.post(
-            'http://localhost:5000/api/technician/login',
-            form
-          );
-          handleLoginSuccess(techRes, 'technician', '/technician-dashboard');
-        } catch (techError) {
-          if (techError.response?.status === 401 || techError.response?.status === 400) {
-            try {
-              // Try seller login
-              const sellerRes = await axios.post(
-                'http://localhost:5000/api/seller/login',
-                form
-              );
-              handleLoginSuccess(sellerRes, 'seller', '/dashboard');
-            } catch (sellerError) {
-              handleLoginError(sellerError);
-            }
-          } else {
-            handleLoginError(techError);
-          }
-        }
-      } else {
-        handleLoginError(userError);
-      }
+      // One login for every role; the backend returns the stored role
+      const res = await axios.post(`${BACKEND_URL}/api/user/login`, form);
+      handleLoginSuccess(res);
+    } catch (error) {
+      handleLoginError(error);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleLoginSuccess = (response, expectedRole, route) => {
-    const userData = response.data.user || response.data.technician || response.data.seller || response.data.admin;
-
-    // Handle admin role specially
-    if (response.data.role === 'admin') {
-      localStorage.setItem('token', response.data.token);
-      localStorage.setItem('user', JSON.stringify(userData));
-      navigate('/admin-dashboard');
+  const handleLoginSuccess = (response) => {
+    const { token, role, user } = response.data;
+    const route = ROLE_ROUTES[role];
+    if (!route) {
+      setMessage('Unknown account role - contact support');
       return;
     }
 
-    if (response.data.role === expectedRole) {
-      localStorage.setItem('token', response.data.token);
-      localStorage.setItem('user', JSON.stringify(userData));
-
-      // ✅ Redirect based on email and role
-      if (expectedRole === 'user') {
-        if (userData.email === 'admin@colivio.com' || userData.email === 'adminuser@gmail.com') {
-          navigate('/admin-dashboard'); // Admin users
-        } else if (userData.email === 'adminuser@gmail.com') {
-          navigate('/existing-dashboard'); // Legacy admin user
-        } else {
-          navigate('/user-dashboard'); // Regular users
-        }
-      } else {
-        // ✅ For other roles, use their default routes
-        navigate(route);
-      }
-    } else {
-      setMessage('Role mismatch - contact support');
-      console.log("Expected Role:", expectedRole);
-      console.log("API Response Data:", JSON.stringify(response.data, null, 2));
-    }
+    localStorage.setItem('token', token);
+    localStorage.setItem('user', JSON.stringify(user));
+    navigate(route);
   };
 
   const handleLoginError = (error) => {
