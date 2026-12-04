@@ -44,10 +44,20 @@ app.use("/api/technician", technicianAuthRoutes);
 const roommateRoutes = require("./routes/roommateRoutes");
 app.use("/api/omnidium", roommateRoutes);
 
+// Resource APIs (all require a valid JWT; see middleware/auth.js)
+app.use("/api/profiles", require("./routes/profileRoutes"));
+app.use("/api/listings", require("./routes/listingRoutes"));
+app.use("/api/applications", require("./routes/applicationRoutes"));
+app.use("/api/maintenance", require("./routes/maintenanceRoutes"));
+app.use("/api/match-feedback", require("./routes/matchFeedbackRoutes"));
+
 // Test endpoint
 app.get("/api/test", (req, res) => {
   res.json({ message: "Server is working!", timestamp: new Date().toISOString() });
 });
+
+// Must be registered after all routes
+app.use(require("./middleware/errorHandler"));
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
