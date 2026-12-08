@@ -1,51 +1,52 @@
-// src/components/Navbar.js
+// Navigation for the seller pages.
 import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
-//import './Navbar.css'; // optional if you want custom styling
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
+import { getUser, logout, firstName } from '../auth';
+
+const LINKS = [
+  ['/dashboard', 'Dashboard'],
+  ['/upload-listing', 'Add Listing'],
+  ['/listings', 'My Listings'],
+  ['/applications', 'Applications'],
+];
 
 const Navbar = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const user = getUser();
 
   return (
-    <nav style={styles.nav}>
-      <div style={styles.brand}>Colivio Seller Panel</div>
-      <ul style={styles.navLinks}>
-        <li><Link to="/dashboard" style={getLinkStyle(location, '/dashboard')}>Dashboard</Link></li>
-        <li><Link to="/upload-listing" style={getLinkStyle(location, '/upload-listing')}>Upload Listing</Link></li>
-        <li><Link to="/listings" style={getLinkStyle(location, '/listings')}>My Listings</Link></li>
-        <li><Link to="/applications" style={getLinkStyle(location, '/applications')}>Applications</Link></li>
-      </ul>
+    <nav className="bg-green-600 text-white shadow">
+      <div className="max-w-7xl mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xl font-bold">Colivio Seller Panel</div>
+        <ul className="flex flex-wrap items-center gap-5">
+          {LINKS.map(([path, label]) => (
+            <li key={path}>
+              <Link
+                to={path}
+                className={location.pathname === path ? 'font-bold underline' : 'text-green-50 hover:text-white'}
+              >
+                {label}
+              </Link>
+            </li>
+          ))}
+          <li className="text-green-100 text-sm hidden sm:block">Hi, {firstName(user)}</li>
+          <li>
+            <button
+              onClick={() => {
+                logout();
+                navigate('/login');
+              }}
+              className="flex items-center gap-1 border border-white/70 rounded-full px-3 py-1 text-sm hover:bg-white hover:text-green-700"
+            >
+              <LogOut className="h-4 w-4" /> Log out
+            </button>
+          </li>
+        </ul>
+      </div>
     </nav>
   );
 };
-
-const styles = {
-  nav: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: '1rem 2rem',
-    backgroundColor: '#4CAF50',
-    color: '#fff',
-    boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-  },
-  brand: {
-    fontSize: '1.5rem',
-    fontWeight: 'bold',
-  },
-  navLinks: {
-    listStyle: 'none',
-    display: 'flex',
-    gap: '1.5rem',
-    margin: 0,
-    padding: 0,
-  },
-};
-
-const getLinkStyle = (location, path) => ({
-  color: location.pathname === path ? '#fff' : '#e0f5e7',
-  textDecoration: 'none',
-  fontWeight: location.pathname === path ? 'bold' : 'normal',
-});
 
 export default Navbar;

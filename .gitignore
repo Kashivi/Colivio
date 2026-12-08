@@ -1,5 +1,6 @@
 backend/.env
-node_modules/
-CLAUDE.md
+node_modules
+Colivio/node_modules
 .env
 .vscode/
+

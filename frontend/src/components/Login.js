@@ -2,15 +2,11 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { Heart, Mail, Lock, Eye, EyeOff, Sparkles, Shield, Users, Home } from 'lucide-react';
+import { ROLE_HOME } from '../auth';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000';
 
-const ROLE_ROUTES = {
-  admin: '/admin-dashboard',
-  user: '/user-dashboard',
-  technician: '/technician-dashboard',
-  seller: '/dashboard',
-};
+const ROLE_ROUTES = ROLE_HOME;
 
 const Login = () => {
   const [form, setForm] = useState({ email: '', password: '' });
@@ -57,6 +53,8 @@ const Login = () => {
       // Server responded with error status
       if (error.response.status >= 500) {
         setMessage('Server error - try again later');
+      } else if (error.response.status === 403) {
+        setMessage(error.response.data?.message || 'This account has been suspended');
       } else {
         setMessage('Invalid email or password');
       }

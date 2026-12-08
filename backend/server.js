@@ -1,6 +1,5 @@
 const express = require("express");
 const cors = require("cors");
-const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 require("dotenv").config();
 
@@ -15,6 +14,10 @@ mongoose
   .connect(process.env.MONGO_URI || "mongodb://localhost:27017/colivio")
   .then(() => {
     console.log("MongoDB connected successfully");
+    // Load (or train) the roommate-matching model from stored feedback.
+    return require("./services/matchModel")
+      .initMatchModel()
+      .catch((err) => console.warn("Match model init failed, using prior weights:", err.message));
   })
   .catch((err) => {
     console.error("MongoDB connection failed:", err.message);
@@ -32,9 +35,6 @@ mongoose.connection.on("error", (err) => {
 const sellerAuthRoutes = require("./routes/sellerAuth");
 app.use("/api/seller", sellerAuthRoutes);
 
-const userRoutes = require("./routes/userRoutes");
-app.use("/api/user/profile-data", userRoutes);
-
 const userAuthRoutes = require("./routes/userAuth");
 app.use("/api/user", userAuthRoutes);
 
@@ -50,6 +50,9 @@ app.use("/api/listings", require("./routes/listingRoutes"));
 app.use("/api/applications", require("./routes/applicationRoutes"));
 app.use("/api/maintenance", require("./routes/maintenanceRoutes"));
 app.use("/api/match-feedback", require("./routes/matchFeedbackRoutes"));
+app.use("/api/matches", require("./routes/matchRoutes"));
+app.use("/api/users", require("./routes/userRoutes"));
+app.use("/api/admin", require("./routes/adminRoutes"));
 
 // Test endpoint
 app.get("/api/test", (req, res) => {

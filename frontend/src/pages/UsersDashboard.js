@@ -1,533 +1,479 @@
-import React, { useState, useEffect } from 'react';
-import { Mic, MicOff, Users, Home, Star, MapPin, Wifi, Car, Coffee, Shield, Heart, Sparkles, CheckCircle, Clock, User, Building, Search } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import RoommateSurvey from '../components/RoommateSurvey';
+import api from '../api';
+import { apiError, firstName, getUser, logout } from '../auth';
+import { Users, MapPin, Wifi, Car, Shield, Heart, Sparkles, CheckCircle, User, Search, ThumbsUp, X, Bed, Home, LogOut, Mail, Brain } from 'lucide-react';
 
-const mockProperties = {
-  noida: [
-    { 
-      id: 201, 
-      name: "Neha Women's PG", 
-      type: "PG", 
-      location: "Sector 62, Noida",
-      priceRange: "₹10,000 - ₹15,000",
-      amenities: ["Wi-Fi", "Security", "Meals", "Laundry"],
-      photo: "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=400&h=250&fit=crop",
-      rating: 4.8,
-      description: "Modern PG with excellent facilities for working women"
-    },
-    { 
-      id: 202, 
-      name: "Safe Haven Residency", 
-      type: "PG", 
-      location: "Golf Course Extension Road",
-      priceRange: "₹12,000 - ₹18,000",
-      amenities: ["AC", "Gym", "Study Room", "Parking"],
-      photo: "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=400&h=250&fit=crop",
-      rating: 4.6,
-      description: "Premium accommodation with modern amenities"
-    }
-  ],
-  delhi: [
-    { 
-      id: 203, 
-      name: "Metro Connect Hostel", 
-      type: "Hostel", 
-      location: "Lajpat Nagar, Delhi",
-      priceRange: "₹8,000 - ₹12,000",
-      amenities: ["Metro Access", "Common Kitchen", "Wi-Fi", "Security"],
-      photo: "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=400&h=250&fit=crop",
-      rating: 4.5,
-      description: "Budget-friendly hostel near metro station"
-    }
-  ],
-  gurgaon: [
-    { 
-      id: 204, 
-      name: "Corporate Heights PG", 
-      type: "PG", 
-      location: "Cyber City, Gurgaon",
-      priceRange: "₹15,000 - ₹25,000",
-      amenities: ["Shuttle Service", "Gym", "Cafeteria", "Conference Room"],
-      photo: "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=400&h=250&fit=crop",
-      rating: 4.9,
-      description: "Perfect for corporate professionals"
-    }
-  ]
-};
-
-const mockRoomRecommendations = [
-  { 
-    id: 301, 
-    roomType: "Twin Sharing", 
-    rent: "₹12,000/month", 
-    availableSpots: 1,
-    roommateCompatibility: 94,
-    lifestyle: "Early Bird & Organized",
-    commonInterests: ["Reading", "Fitness", "Cooking"],
-    cleanliness: "High",
-    socialLevel: "Moderate",
-    studyFriendly: true,
-    photo: "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=400&h=250&fit=crop"
-  },
-  { 
-    id: 302, 
-    roomType: "Triple Sharing", 
-    rent: "₹10,500/month", 
-    availableSpots: 1,
-    roommateCompatibility: 89,
-    lifestyle: "Social & Creative",
-    commonInterests: ["Music", "Art", "Travel"],
-    cleanliness: "Moderate",
-    socialLevel: "High",
-    studyFriendly: false,
-    photo: "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=400&h=250&fit=crop"
-  },
-  { 
-    id: 303, 
-    roomType: "Twin Sharing", 
-    rent: "₹14,000/month", 
-    availableSpots: 1,
-    roommateCompatibility: 91,
-    lifestyle: "Balanced & Professional",
-    commonInterests: ["Career Growth", "Wellness", "Movies"],
-    cleanliness: "High",
-    socialLevel: "Moderate",
-    studyFriendly: true,
-    photo: "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=400&h=250&fit=crop"
-  }
-];
+// Labels for the 1-5 survey answers and the 0-1 sleep slider.
+const LEVELS = ['Very low', 'Low', 'Moderate', 'High', 'Very high'];
+const sleepLabel = (s) => (s < 0.35 ? 'Early bird' : s > 0.65 ? 'Night owl' : 'In between');
+const WORK_LABELS = { office: 'Office', remote: 'Work from home', hybrid: 'Hybrid', student: 'Student' };
+const ROOM_LABELS = { shared: 'Shared room', private: 'Private room', entire: 'Entire flat' };
+const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+const formatBudget = (min, max) => `${rupees(min)} - ${rupees(max)}`;
 
 export default function UsersDashboard() {
-  const [user, setUser] = useState(null);
+  const navigate = useNavigate();
+  const user = getUser();
   const [currentStep, setCurrentStep] = useState('welcome');
+  const [loadingLabel, setLoadingLabel] = useState('');
+  const [hasProfile, setHasProfile] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [availableProperties, setAvailableProperties] = useState([]);
-  const [roomRecommendations, setRoomRecommendations] = useState([]);
-  const [scriptLoaded, setScriptLoaded] = useState(false);
+  const [propertiesError, setPropertiesError] = useState('');
+  const [matches, setMatches] = useState([]);
+  const [modelInfo, setModelInfo] = useState(null);
+  const [matchesError, setMatchesError] = useState('');
+  const [mutual, setMutual] = useState([]);
+  const [applyState, setApplyState] = useState({}); // listingId -> 'saving' | error message
+  // userId -> 'saving' | 'error', while a Like/Pass is in flight or failed
+  const [feedbackState, setFeedbackState] = useState({});
 
   useEffect(() => {
-    // Cleanup function for Omnidimension widget
-    const cleanupWidget = () => {
-      const widgetScript = document.getElementById('omnidimension-web-widget');
-      const container = document.getElementById('omnidimension-widget-container');
+    api
+      .get('/api/profiles/me')
+      .then(() => setHasProfile(true))
+      .catch(() => setHasProfile(false));
+  }, []);
 
-      if (widgetScript) widgetScript.remove();
-      if (container) container.innerHTML = ''; 
-
-      const iframes = Array.from(document.getElementsByTagName('iframe'));
-      iframes.forEach((iframe) => {
-        if (iframe.src.includes('omnidim.io')) {
-          iframe.remove();
-        }
-      });
-
-      const buttons = document.querySelectorAll('[id^="omnidimension"]');
-      buttons.forEach((el) => el.remove());
-
-      setScriptLoaded(false);
-    };
-
-    if (currentStep !== 'flatSurvey' && currentStep !== 'roommateSurvey') {
-      cleanupWidget();
-    }
-
-    // Event listener for survey completion
-    const handleOmnidimensionSurveyComplete = (event) => {
-      if (event.detail && event.detail.data) {
-        console.log("Survey completed with data:", event.detail.data);
-        handleSurveyComplete(event.detail.data); // Pass the payload
-      } else {
-        console.warn("Survey completion event received without expected data.");
-        handleSurveyComplete({}); // Pass an empty object or handle as appropriate
-      }
-    };
-
-    // Add event listener when component mounts or currentStep changes
-    window.addEventListener('surveyCompletion', handleOmnidimensionSurveyComplete);
-
-    // Cleanup event listener when component unmounts or currentStep changes
-    return () => {
-      window.removeEventListener('surveyCompletion', handleOmnidimensionSurveyComplete);
-    };
-  }, [currentStep]); // Depend on currentStep to manage event listener lifecycle
-
-  const loadOmnidimensionScript = (secretKey, callback) => {
-    const existingScript = document.getElementById('omnidimension-web-widget');
-    if (existingScript) {
-      existingScript.remove();
-    }
-
-    const script = document.createElement('script');
-    script.id = 'omnidimension-web-widget';
-    script.src = `https://backend.omnidim.io/web_widget.js?secret_key=${secretKey}`;
-    script.async = true;
-    
-    script.onload = () => {
-      setScriptLoaded(true);
-      if (window.Omnidimension) {
-        window.Omnidimension.initWidget({
-          containerId: "omnidimension-widget-container"
-        });
-      }
-      if (callback) callback();
-    };
-    
-    script.onerror = () => {
-      console.error('Failed to load Omnidimension script');
-      setScriptLoaded(false);
-    };
-
-    document.head.appendChild(script);
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
   };
 
-  const handleStartFlatSurvey = () => {
-    setCurrentStep('flatSurvey');
-    loadOmnidimensionScript('f10cdda7f782a73a177aa69218dcaf7e', () => {
-      console.log('Flat survey script loaded successfully');
-    });
-  };
-
-  const handlePropertySelection = (property) => {
-    setSelectedProperty(property);
-    setCurrentStep('roommateSurvey');
-    loadOmnidimensionScript('0518fdac57efdf0a53d1251a29186f31', () => {
-      console.log('Roommate survey script loaded successfully');
-    });
-  };
-
-  const fetchRoomRecommendations = async (surveyData) => {
+  const fetchMutual = async () => {
     try {
-      // In a real application, you would send surveyData to your backend
-      // and get actual room recommendations. For this example, we use mock data.
-      console.log("Fetching room recommendations with survey data:", surveyData);
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000)); 
-      setRoomRecommendations(mockRoomRecommendations);
-    } catch (err) {
-      console.error("Failed to fetch recommendations:", err);
+      const { data } = await api.get('/api/matches/mutual');
+      setMutual(data);
+    } catch {
+      // Mutual matches are a bonus section; leave the last known list on failure.
     }
   };
 
-  const handleSurveyComplete = (payload) => {
+  const fetchMatches = async (listing = selectedProperty) => {
+    setMatchesError('');
+    try {
+      const { data } = await api.get('/api/matches', { params: { listing: listing?._id } });
+      setMatches(data.matches);
+      setModelInfo(data.model);
+    } catch (err) {
+      setMatches([]);
+      setMatchesError(
+        err.response?.status === 404
+          ? 'Complete the roommate survey to see your matches.'
+          : apiError(err, 'Could not load your matches. Please try again.')
+      );
+    }
+    fetchMutual();
+  };
+
+  const loadProperties = async () => {
+    setLoadingLabel('Finding Places for You...');
     setCurrentStep('analyzing');
-    setTimeout(() => {
-      if (currentStep === 'flatSurvey') {
-        setAvailableProperties(mockProperties.noida); // Assuming Noida for mock data
-        setCurrentStep('propertySelection');
-      } else if (currentStep === 'roommateSurvey') {
-        fetchRoomRecommendations(payload);
-        setCurrentStep('roomRecommendations');
+    setSelectedProperty(null);
+    setPropertiesError('');
+    try {
+      const { data } = await api.get('/api/listings/recommended');
+      setAvailableProperties(data);
+    } catch (err) {
+      setAvailableProperties([]);
+      setPropertiesError(apiError(err, 'Could not load places. Please try again.'));
+    }
+    setCurrentStep('propertySelection');
+  };
+
+  const handleSurveySaved = () => {
+    setHasProfile(true);
+    loadProperties();
+  };
+
+  const showRoommates = async (property) => {
+    setSelectedProperty(property);
+    setLoadingLabel('Finding Compatible Roommates...');
+    setCurrentStep('analyzing');
+    await fetchMatches(property);
+    setCurrentStep('roomRecommendations');
+  };
+
+  const handleApply = async (property) => {
+    setApplyState((s) => ({ ...s, [property._id]: 'saving' }));
+    try {
+      await api.post('/api/applications', { listing: property._id });
+    } catch (err) {
+      if (err.response?.status !== 409) {
+        setApplyState((s) => ({ ...s, [property._id]: apiError(err, 'Could not apply.') }));
+        return;
       }
-    }, 2000);
+    }
+    setApplyState(({ [property._id]: _done, ...rest }) => rest);
+    setAvailableProperties((ps) => ps.map((p) => (p._id === property._id ? { ...p, myApplicationStatus: 'pending' } : p)));
+    showRoommates({ ...property, myApplicationStatus: 'pending' });
   };
 
-  const handleBookRoom = (roomId) => {
-    alert(`Booking request for room ID ${roomId} submitted successfully! You'll be connected with compatible roommates once confirmed.`);
+  // Like or Pass: record it with the score the user saw, then drop the card.
+  const handleFeedback = async (match, liked) => {
+    setFeedbackState((s) => ({ ...s, [match.userId]: 'saving' }));
+    try {
+      await api.post('/api/match-feedback', { matchedUser: match.userId, liked, scoreShown: match.score });
+    } catch (err) {
+      // 409: already rated this person (e.g. in another tab), so removing the card is still right.
+      if (err.response?.status !== 409) {
+        setFeedbackState((s) => ({ ...s, [match.userId]: 'error' }));
+        return;
+      }
+    }
+    setMatches((ms) => ms.filter((m) => m.userId !== match.userId));
+    setFeedbackState(({ [match.userId]: _done, ...rest }) => rest);
+    if (liked) fetchMutual();
   };
 
-  const getCompatibilityColor = (score) => {
-    if (score >= 90) return 'text-green-500';
-    if (score >= 80) return 'text-blue-500';
-    return 'text-yellow-500';
-  };
-
-  const getCompatibilityBg = (score) => {
-    if (score >= 90) return 'bg-green-100';
-    if (score >= 80) return 'bg-blue-100';
-    return 'bg-yellow-100';
-  };
+  const getCompatibilityColor = (score) => (score >= 80 ? 'text-green-500' : score >= 65 ? 'text-blue-500' : 'text-yellow-500');
+  const getCompatibilityBg = (score) => (score >= 80 ? 'bg-green-100' : score >= 65 ? 'bg-blue-100' : 'bg-yellow-100');
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50">
       {/* Header */}
-      <div className="bg-white/80 backdrop-blur-lg shadow-lg border-b border-white/20 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-gradient-to-r from-green-500 to-emerald-600 rounded-xl flex items-center justify-center">
-                <Heart className="h-6 w-6 text-white" />
-              </div>
-              <h1 className="text-2xl font-bold bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text text-transparent">
-                colivio
-              </h1>
+      <div className="bg-white/80 backdrop-blur-lg shadow-lg border-b border-white/20 sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 bg-gradient-to-r from-green-500 to-emerald-600 rounded-xl flex items-center justify-center">
+              <Heart className="h-6 w-6 text-white" />
             </div>
-            <div className="text-gray-700 font-medium">
-              Welcome Ananya,
-            </div>
+            <h1 className="text-2xl font-bold bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text text-transparent">colivio</h1>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:inline text-gray-700 font-medium">Welcome, {firstName(user)}</span>
+            <button onClick={() => navigate('/existing-dashboard')} className="flex items-center gap-1 border border-green-600 text-green-700 px-3 py-1.5 rounded-xl text-sm font-semibold">
+              <Home className="h-4 w-4" /> My Home
+            </button>
+            <button onClick={handleLogout} className="p-2 rounded-xl text-gray-600 hover:bg-gray-100" aria-label="Log out" title="Log out">
+              <LogOut className="h-5 w-5" />
+            </button>
           </div>
         </div>
       </div>
 
       <div className="max-w-7xl mx-auto px-6 py-8">
-        {/* Welcome Section */}
         {currentStep === 'welcome' && (
           <div className="text-center mb-12">
-            <div className="inline-flex items-center justify-center w-24 h-24 bg-gradient-to-r from-green-500 to-emerald-600 rounded-3xl mb-6 shadow-2xl transform hover:scale-110 transition-transform duration-300">
+            <div className="inline-flex items-center justify-center w-24 h-24 bg-gradient-to-r from-green-500 to-emerald-600 rounded-3xl mb-6 shadow-2xl">
               <Sparkles className="h-12 w-12 text-white animate-pulse" />
             </div>
-            <h2 className="text-4xl font-bold text-gray-800 mb-4">
-              Find Your Perfect Living Space & Compatible Roommates
-            </h2>
+            <h2 className="text-4xl font-bold text-gray-800 mb-4">Find Your Perfect Living Space & Compatible Roommates</h2>
             <p className="text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
-              Our AI-powered system first helps you find the right accommodation, then matches you with compatible roommates while protecting your privacy.
+              We rank real listings against your budget and area, then match you with roommates using a model that learns from what people
+              actually like — including you.
             </p>
-            
+
             <div className="bg-white/70 backdrop-blur-lg rounded-3xl p-8 shadow-xl border border-white/50 max-w-md mx-auto">
               <div className="flex items-center justify-center w-20 h-20 bg-gradient-to-r from-green-400 to-emerald-500 rounded-full mx-auto mb-6">
                 <Search className="h-10 w-10 text-white" />
               </div>
-              <h3 className="text-2xl font-semibold mb-4">Ready to Start?</h3>
+              <h3 className="text-2xl font-semibold mb-4">{hasProfile ? 'Welcome back!' : 'Ready to Start?'}</h3>
               <p className="text-gray-600 mb-6">
-                Step 1: Find your ideal accommodation<br/>
-                Step 2: Get matched with compatible roommates
+                Step 1: Tell us your budget and lifestyle
+                <br />
+                Step 2: Pick a place and meet compatible roommates
               </p>
               <button
-                onClick={handleStartFlatSurvey}
-                className="w-full bg-gradient-to-r from-green-500 to-emerald-600 text-white py-4 px-8 rounded-2xl font-bold text-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                onClick={() => setCurrentStep('survey')}
+                className="w-full bg-gradient-to-r from-green-500 to-emerald-600 text-white py-4 px-8 rounded-2xl font-bold text-lg hover:shadow-2xl transition-all duration-300"
               >
-                Find My Perfect Place
+                {hasProfile ? 'Update My Preferences' : 'Find My Perfect Place'}
               </button>
-            </div>
-          </div>
-        )}
-
-        {/* AI Survey Interface */}
-        {(currentStep === 'flatSurvey' || currentStep === 'roommateSurvey') && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl p-8 shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-auto transform animate-in">
-
-            
-              <div className="text-center mb-6">
-                <div className="text-sm text-gray-500 mb-4">
-                  {currentStep === 'flatSurvey' ? 'Finding Your Perfect Place' : 'Finding Compatible Roommates'}
+              {hasProfile && (
+                <div className="grid grid-cols-2 gap-3 mt-3">
+                  <button onClick={loadProperties} className="border-2 border-green-500 text-green-700 py-3 rounded-2xl font-semibold">
+                    Browse places
+                  </button>
+                  <button onClick={() => showRoommates(null)} className="border-2 border-green-500 text-green-700 py-3 rounded-2xl font-semibold">
+                    See roommates
+                  </button>
                 </div>
-                
-                <h3 className="text-2xl font-bold text-gray-800 mb-4">
-                  {currentStep === 'flatSurvey' 
-                    ? 'Tell us about your accommodation preferences' 
-                    : 'Let us know about your lifestyle and preferences'
-                  }
-                </h3>
-
-                {scriptLoaded ? (
-                  <div className="bg-green-100 text-green-700 p-3 rounded-lg mb-4">
-                    AI Survey is now active! Please complete the questionnaire below.
-                  </div>
-                ) : (
-                  <div className="bg-blue-100 text-blue-700 p-3 rounded-lg mb-4">
-                    Loading AI Survey... Please wait.
-                  </div>
-                )}
-              </div>
-
-              {/* The Omnidimension widget will be injected here */}
-              <div id="omnidimension-widget-container" className="min-h-[400px]">
-                {!scriptLoaded && (
-                  <div className="flex items-center justify-center h-64">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-500"></div>
-                  </div>
-                )}
-              </div>
-
-              {/* Manual completion button for testing */}
-              <div className="text-center mt-6">
-                <button
-                  onClick={handleSurveyComplete} // This will now receive an empty object as payload for testing
-                  className="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition-colors"
-                >
-                  Skip Survey (For Testing)
-                </button>
-              </div>
+              )}
             </div>
           </div>
         )}
 
-        {/* Analyzing State */}
+        {currentStep === 'survey' && (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div role="dialog" aria-modal="true" aria-labelledby="survey-title" className="bg-white rounded-3xl p-8 shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-auto">
+              <RoommateSurvey onSaved={handleSurveySaved} onCancel={() => setCurrentStep('welcome')} />
+            </div>
+          </div>
+        )}
+
         {currentStep === 'analyzing' && (
           <div className="text-center py-16">
             <div className="inline-flex items-center justify-center w-24 h-24 bg-gradient-to-r from-green-500 to-emerald-500 rounded-full mb-8 animate-spin">
               <Sparkles className="h-12 w-12 text-white" />
             </div>
-            <h3 className="text-2xl font-bold text-gray-800 mb-4">
-              {selectedProperty ? 'Finding Compatible Roommates...' : 'Finding Perfect Properties...'}
-            </h3>
-            <p className="text-gray-600">
-              {selectedProperty ? 'Analyzing compatibility based on your preferences' : 'Matching properties based on your requirements'}
-            </p>
+            <h3 className="text-2xl font-bold text-gray-800 mb-4">{loadingLabel}</h3>
           </div>
         )}
 
-        {/* Property Selection */}
         {currentStep === 'propertySelection' && (
           <div className="space-y-8">
             <div className="text-center">
-              <h2 className="text-3xl font-bold text-gray-800 mb-4">Perfect Properties for You</h2>
-              <p className="text-gray-600">Choose a property to find compatible roommates</p>
+              <h2 className="text-3xl font-bold text-gray-800 mb-4">Places That Fit You</h2>
+              <p className="text-gray-600">Ranked by your budget, preferred area and who you've liked as a roommate</p>
             </div>
-            
+
+            {propertiesError && (
+              <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-2xl p-6 text-center">
+                <p className="mb-4">{propertiesError}</p>
+                <button onClick={loadProperties} className="bg-green-600 text-white py-2 px-6 rounded-xl font-semibold">Try again</button>
+              </div>
+            )}
+
+            {!propertiesError && availableProperties.length === 0 && (
+              <div className="bg-white/80 rounded-2xl p-8 text-center text-gray-600 shadow">
+                <p className="mb-4">No listings with free beds match your city and budget yet. You can still find roommates and look for a place together.</p>
+              </div>
+            )}
+
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {availableProperties.map(property => (
-                <div key={property.id} className="bg-white/80 backdrop-blur-lg rounded-2xl overflow-hidden shadow-xl border border-white/50 hover:shadow-2xl transform hover:scale-105 transition-all duration-300">
-                  <div className="relative">
-                    <img 
-                      src={property.photo} 
-                      alt={property.name} 
-                      className="w-full h-48 object-cover"
-                    />
-                    <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-lg rounded-xl px-3 py-1">
-                      <div className="flex items-center space-x-1">
-                        <Star className="h-4 w-4 text-yellow-500 fill-current" />
-                        <span className="text-sm font-semibold">{property.rating}</span>
+              {availableProperties.map((property) => {
+                const state = applyState[property._id];
+                return (
+                  <div key={property._id} className="bg-white/80 rounded-2xl overflow-hidden shadow-xl border border-white/50 hover:shadow-2xl transition-all duration-300 flex flex-col">
+                    <div className="relative">
+                      {property.images?.[0] ? (
+                        <img src={property.images[0]} alt={property.title} className="w-full h-48 object-cover" />
+                      ) : (
+                        <div className="w-full h-48 bg-gradient-to-br from-emerald-100 to-teal-200 flex items-center justify-center">
+                          <Home className="h-16 w-16 text-emerald-600" />
+                        </div>
+                      )}
+                      <div className="absolute top-4 right-4 bg-white/90 rounded-xl px-3 py-1 text-sm font-semibold text-green-700">{property.fitScore}% fit</div>
+                      <div className="absolute top-4 left-4 bg-green-500 text-white px-3 py-1 rounded-xl text-sm font-semibold">{ROOM_LABELS[property.roomType] || property.roomType}</div>
+                    </div>
+
+                    <div className="p-6 flex flex-col flex-1">
+                      <h3 className="text-xl font-bold text-gray-800 mb-2">{property.title}</h3>
+                      <div className="flex items-center text-gray-500 text-sm mb-3">
+                        <MapPin className="h-4 w-4 mr-1" />
+                        {[property.area, property.city].filter(Boolean).join(', ')}
+                      </div>
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-lg font-bold text-green-600">{rupees(property.rent)}/month</span>
+                        <span className="text-sm text-gray-600 flex items-center"><Bed className="h-4 w-4 mr-1" />{property.availableBeds} free</span>
+                      </div>
+                      {property.description && <p className="text-gray-600 text-sm mb-3">{property.description}</p>}
+                      <ul className="mb-3 space-y-1">
+                        {property.fitReasons.map((r) => (
+                          <li key={r} className="text-sm text-gray-600 flex items-start"><Sparkles className="h-4 w-4 mr-2 mt-0.5 text-green-500 flex-shrink-0" />{r}</li>
+                        ))}
+                      </ul>
+                      <div className="flex flex-wrap gap-2 mb-4">
+                        {property.amenities?.map((amenity) => (
+                          <span key={amenity} className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-lg text-xs flex items-center">
+                            {amenity === 'Wi-Fi' && <Wifi className="h-3 w-3 mr-1" />}
+                            {amenity === 'Parking' && <Car className="h-3 w-3 mr-1" />}
+                            {amenity === 'Security' && <Shield className="h-3 w-3 mr-1" />}
+                            {amenity}
+                          </span>
+                        ))}
+                      </div>
+                      {property.seller?.name && <p className="text-xs text-gray-500 mb-3">Listed by {property.seller.name}</p>}
+                      {state && state !== 'saving' && <p className="text-sm text-red-600 mb-2">{state}</p>}
+
+                      <div className="mt-auto space-y-2">
+                        {property.myApplicationStatus && property.myApplicationStatus !== 'withdrawn' ? (
+                          <div className="text-center text-sm font-semibold text-green-700 bg-green-50 rounded-xl py-2 capitalize">
+                            Application {property.myApplicationStatus}
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => handleApply(property)}
+                            disabled={state === 'saving'}
+                            className="w-full bg-gradient-to-r from-green-500 to-emerald-500 text-white py-3 rounded-xl font-semibold hover:shadow-lg disabled:opacity-50"
+                          >
+                            {state === 'saving' ? 'Applying…' : 'Apply & Find Roommates'}
+                          </button>
+                        )}
+                        <button onClick={() => showRoommates(property)} className="w-full border-2 border-green-500 text-green-700 py-2 rounded-xl font-semibold">
+                          Find roommates for this place
+                        </button>
                       </div>
                     </div>
-                    <div className="absolute top-4 left-4 bg-green-500 text-white px-3 py-1 rounded-xl text-sm font-semibold">
-                      {property.type}
-                    </div>
                   </div>
-                  
-                  <div className="p-6">
-                    <h3 className="text-xl font-bold text-gray-800 mb-2">{property.name}</h3>
-                    
-                    <div className="flex items-center text-gray-500 text-sm mb-3">
-                      <MapPin className="h-4 w-4 mr-1" />
-                      {property.location}
-                    </div>
+                );
+              })}
+            </div>
 
-                    <div className="text-lg font-bold text-green-600 mb-3">
-                      {property.priceRange}
-                    </div>
-
-                    <p className="text-gray-600 text-sm mb-4">{property.description}</p>
-
-                    <div className="flex flex-wrap gap-2 mb-4">
-                      {property.amenities.map((amenity, idx) => (
-                        <span key={idx} className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-lg text-xs flex items-center">
-                          {amenity === 'Wi-Fi' && <Wifi className="h-3 w-3 mr-1" />}
-                          {amenity === 'Parking' && <Car className="h-3 w-3 mr-1" />}
-                          {amenity === 'Security' && <Shield className="h-3 w-3 mr-1" />}
-                          {amenity}
-                        </span>
-                      ))}
-                    </div>
-
-                    <button 
-                      onClick={() => handlePropertySelection(property)}
-                      className="w-full bg-gradient-to-r from-green-500 to-emerald-500 text-white py-3 rounded-xl font-semibold hover:shadow-lg transform hover:scale-105 transition-all duration-300"
-                    >
-                      Select This Property
-                    </button>
-                  </div>
-                </div>
-              ))}
+            <div className="text-center">
+              <button onClick={() => showRoommates(null)} className="text-green-700 underline font-semibold">
+                Skip — just show me compatible roommates
+              </button>
             </div>
           </div>
         )}
 
-        {/* Room Recommendations with Privacy */}
         {currentStep === 'roomRecommendations' && (
           <div className="space-y-12">
-            {/* Success Message */}
             <div className="bg-gradient-to-r from-green-500 to-emerald-500 text-white rounded-3xl p-8 text-center shadow-2xl">
               <CheckCircle className="h-16 w-16 mx-auto mb-4" />
-              <h2 className="text-3xl font-bold mb-2">Perfect Matches Found!</h2>
+              <h2 className="text-3xl font-bold mb-2">{matches.length ? 'Compatible Roommates Found!' : 'Your Roommate Matches'}</h2>
               <p className="text-xl opacity-90">
-                Available rooms at {selectedProperty?.name} with compatible roommates
+                People looking in your city and budget{selectedProperty ? ` — those also interested in ${selectedProperty.title} are shown first` : ''}
               </p>
+              {modelInfo && (
+                <p className="mt-3 inline-flex items-center gap-2 bg-white/20 rounded-full px-4 py-1 text-sm">
+                  <Brain className="h-4 w-4" />
+                  {modelInfo.personalized
+                    ? 'Personalised to your Likes and Passes'
+                    : modelInfo.source === 'learned'
+                    ? `Ranked by a model trained on ${modelInfo.trainingSamples} real roommate decisions`
+                    : 'Like or Pass to teach the matcher what you want'}
+                </p>
+              )}
+              <div className="mt-4">
+                <button onClick={loadProperties} className="bg-white/20 hover:bg-white/30 rounded-xl px-4 py-2 text-sm font-semibold">
+                  ← Back to places
+                </button>
+              </div>
             </div>
 
-            {/* Available Rooms with Compatibility */}
+            {mutual.length > 0 && (
+              <div>
+                <div className="flex items-center space-x-3 mb-4">
+                  <Heart className="h-8 w-8 text-pink-500" />
+                  <h2 className="text-3xl font-bold text-gray-800">Mutual Matches</h2>
+                </div>
+                <p className="text-gray-600 mb-4">You both liked each other, so you can now see each other's contact details.</p>
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {mutual.map((m) => (
+                    <div key={m.userId} className="bg-white/90 rounded-2xl p-5 shadow border border-pink-100">
+                      <h3 className="text-lg font-bold text-gray-800">{m.name}</h3>
+                      <p className="text-sm text-gray-500 mb-2">{[m.area, m.city].filter(Boolean).join(', ')}</p>
+                      <a href={`mailto:${m.email}`} className="inline-flex items-center gap-2 text-green-700 font-semibold">
+                        <Mail className="h-4 w-4" /> {m.email}
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div>
               <div className="flex items-center space-x-3 mb-8">
                 <Users className="h-8 w-8 text-green-600" />
-                <h2 className="text-3xl font-bold text-gray-800">Available Rooms with Compatible Roommates</h2>
+                <h2 className="text-3xl font-bold text-gray-800">Your Best Matches</h2>
               </div>
-              
+
+              {matchesError && (
+                <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-2xl p-6 text-center">
+                  <p className="mb-4">{matchesError}</p>
+                  <button onClick={() => fetchMatches()} className="bg-gradient-to-r from-green-500 to-emerald-500 text-white py-2 px-6 rounded-xl font-semibold">
+                    Try again
+                  </button>
+                </div>
+              )}
+
+              {!matchesError && matches.length === 0 && (
+                <div className="bg-white/80 rounded-2xl p-8 text-center text-gray-600 shadow">
+                  No more matches right now. Check back as more people join in your city, or widen your budget in the survey.
+                </div>
+              )}
+
               <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {roomRecommendations.map(room => (
-                  <div key={room.id} className="bg-white/80 backdrop-blur-lg rounded-2xl overflow-hidden shadow-xl border border-white/50 hover:shadow-2xl transform hover:scale-105 transition-all duration-300">
-                    <div className="relative">
-                      <img 
-                        src={room.photo} 
-                        alt={room.roomType} 
-                        className="w-full h-48 object-cover"
-                      />
-                      <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-lg rounded-xl px-3 py-1">
-                        <div className="text-sm font-semibold text-green-600">
-                          {room.availableSpots} spot{room.availableSpots > 1 ? 's' : ''} left
+                {matches.map((match) => {
+                  const state = feedbackState[match.userId];
+                  return (
+                    <div key={match.userId} className="bg-white/80 rounded-2xl overflow-hidden shadow-xl border border-white/50 hover:shadow-2xl transition-all duration-300">
+                      <div className="p-6">
+                        <div className="flex items-center space-x-3 mb-4">
+                          <div className="w-12 h-12 bg-gradient-to-r from-green-400 to-emerald-500 rounded-full flex items-center justify-center">
+                            <User className="h-6 w-6 text-white" />
+                          </div>
+                          <div>
+                            <h3 className="text-xl font-bold text-gray-800">{match.name.split(' ')[0]}</h3>
+                            <div className="flex items-center text-gray-500 text-sm">
+                              <MapPin className="h-4 w-4 mr-1" />
+                              {[match.area, match.city].filter(Boolean).join(', ')}
+                            </div>
+                          </div>
+                          {match.sameListing && (
+                            <span className="ml-auto bg-purple-100 text-purple-700 text-xs font-semibold px-2 py-1 rounded-lg">Same place</span>
+                          )}
                         </div>
-                      </div>
-                    </div>
-                    
-                    <div className="p-6">
-                      <h3 className="text-xl font-bold text-gray-800 mb-2">{room.roomType}</h3>
 
-                      <div className={`${getCompatibilityBg(room.roommateCompatibility)} rounded-xl p-3 mb-4 text-center`}>
-                        <div className={`text-2xl font-bold ${getCompatibilityColor(room.roommateCompatibility)}`}>
-                          {room.roommateCompatibility}%
+                        <div className={`${getCompatibilityBg(match.score)} rounded-xl p-3 mb-4 text-center`}>
+                          <div className={`text-2xl font-bold ${getCompatibilityColor(match.score)}`}>{match.score}%</div>
+                          <div className="text-sm text-gray-600">Predicted compatibility</div>
                         </div>
-                        <div className="text-sm text-gray-600">Roommate Compatibility</div>
-                      </div>
 
-                      <div className="space-y-3 mb-4">
-                        <div>
-                          <span className="font-semibold text-gray-700">Lifestyle:</span>
-                          <p className="text-gray-600 text-sm">{room.lifestyle}</p>
-                        </div>
-                        
-                        <div>
-                          <span className="font-semibold text-gray-700">Common Interests:</span>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {room.commonInterests.map((interest, idx) => (
-                              <span key={idx} className="bg-blue-100 text-blue-700 px-2 py-1 rounded-lg text-xs">
-                                {interest}
-                              </span>
+                        <div className="mb-4">
+                          <span className="font-semibold text-gray-700">Why you match:</span>
+                          <ul className="mt-1 space-y-1">
+                            {match.reasons.map((reason) => (
+                              <li key={reason} className="flex items-start text-sm text-gray-600">
+                                <Sparkles className="h-4 w-4 mr-2 mt-0.5 text-green-500 flex-shrink-0" />
+                                {reason}
+                              </li>
                             ))}
-                          </div>
+                          </ul>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 text-sm">
-                          <div>
-                            <span className="font-semibold">Cleanliness:</span> {room.cleanliness}
+                        {match.commonInterests.length > 0 && (
+                          <div className="mb-4">
+                            <span className="font-semibold text-gray-700">Common Interests:</span>
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {match.commonInterests.map((interest) => (
+                                <span key={interest} className="bg-blue-100 text-blue-700 px-2 py-1 rounded-lg text-xs capitalize">{interest}</span>
+                              ))}
+                            </div>
                           </div>
-                          <div>
-                            <span className="font-semibold">Social Level:</span> {room.socialLevel}
-                          </div>
-                          <div className="col-span-2">
-                            <span className="font-semibold">Study Friendly:</span> {room.studyFriendly ? 'Yes' : 'No'}
-                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2 text-sm mb-4">
+                          <div><span className="font-semibold">Budget:</span> {formatBudget(match.budgetMin, match.budgetMax)}</div>
+                          <div><span className="font-semibold">Sleep:</span> {sleepLabel(match.sleepSchedule)}</div>
+                          <div><span className="font-semibold">Cleanliness:</span> {LEVELS[match.cleanliness - 1]}</div>
+                          <div><span className="font-semibold">Guests:</span> {LEVELS[match.guestsFrequency - 1]}</div>
+                          {match.workMode && (
+                            <div className="col-span-2"><span className="font-semibold">Work:</span> {WORK_LABELS[match.workMode]}</div>
+                          )}
+                        </div>
+
+                        {match.bio && <p className="text-sm text-gray-600 italic mb-4">“{match.bio}”</p>}
+
+                        <div className="bg-gray-50 p-3 rounded-lg mb-4">
+                          <p className="text-xs text-gray-600 text-center">🔒 Contact details are shared only when you both Like each other.</p>
+                        </div>
+
+                        {state === 'error' && <p className="text-sm text-red-600 text-center mb-2">Could not save. Please try again.</p>}
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <button
+                            onClick={() => handleFeedback(match, false)}
+                            disabled={state === 'saving'}
+                            className="flex items-center justify-center border-2 border-gray-300 text-gray-700 py-3 rounded-xl font-semibold hover:bg-gray-100 disabled:opacity-50"
+                          >
+                            <X className="h-5 w-5 mr-1" /> Pass
+                          </button>
+                          <button
+                            onClick={() => handleFeedback(match, true)}
+                            disabled={state === 'saving'}
+                            className="flex items-center justify-center bg-gradient-to-r from-green-500 to-emerald-500 text-white py-3 rounded-xl font-semibold hover:shadow-lg disabled:opacity-50"
+                          >
+                            <ThumbsUp className="h-5 w-5 mr-1" /> Like
+                          </button>
                         </div>
                       </div>
-
-                      <div className="bg-gray-50 p-3 rounded-lg mb-4">
-                        <p className="text-xs text-gray-600 text-center">
-                          🔒 Your privacy is protected. Personal details will only be shared after mutual consent.
-                        </p>
-                      </div>
-
-                      <button 
-                        onClick={() => handleBookRoom(room.id)}
-                        className="w-full bg-gradient-to-r from-green-500 to-emerald-500 text-white py-3 rounded-xl font-semibold hover:shadow-lg transform hover:scale-105 transition-all duration-300"
-                      >
-                        Book This Room
-                      </button>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Footer */}
-      <div className="bg-gradient-to-r from-green-600 to-emerald-600 text-white py-8 mt-16">
-        <div className="max-w-7xl mx-auto px-6 text-center">
-          <p className="text-lg font-semibold">
-            © 2025 Colivio | Helping Women Find Safe & Compatible Living Spaces
-          </p>
-          <p className="text-green-200 mt-2">
-            Privacy-First • AI-Powered • Trusted by thousands
-          </p>
-        </div>
+      <div className="bg-gradient-to-r from-green-600 to-emerald-600 text-white py-8 mt-16 text-center">
+        <p className="text-lg font-semibold">© {new Date().getFullYear()} Colivio | Helping Women Find Safe & Compatible Living Spaces</p>
       </div>
     </div>
   );

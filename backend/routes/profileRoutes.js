@@ -2,6 +2,8 @@ const express = require('express');
 const Profile = require('../models/Profile');
 const { protect, allow } = require('../middleware/auth');
 const { pick, notFound } = require('../utils/http');
+const { refreshBioEmbedding } = require('../services/embeddings');
+const { invalidateBioCorpus } = require('../services/textSimilarity');
 
 const router = express.Router();
 router.use(protect);
@@ -24,7 +26,10 @@ router.put('/me', allow('user'), async (req, res) => {
   const created = !profile;
   if (created) profile = new Profile({ user: req.user.id });
   profile.set(pick(req.body, FIELDS));
+  const bioChanged = profile.isModified('bio');
+  await refreshBioEmbedding(profile);
   await profile.save();
+  if (bioChanged) invalidateBioCorpus();
   return res.status(created ? 201 : 200).json(profile);
 });
 

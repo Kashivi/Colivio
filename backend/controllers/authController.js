@@ -51,6 +51,9 @@ const login = async (req, res) => {
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
+    if (user.suspended) {
+      return res.status(403).json({ message: 'This account has been suspended. Contact support.' });
+    }
 
     const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, {
       algorithm: 'HS256',

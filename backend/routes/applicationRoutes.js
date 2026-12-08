@@ -84,6 +84,16 @@ router.patch('/:id/status', async (req, res) => {
     return res.status(409).json({ message: `Application is already ${app.status}` });
   }
 
+  // Approving takes a bed; refuse if the listing is already full.
+  if (status === 'approved') {
+    const listing = await Listing.findOneAndUpdate(
+      { _id: app.listing._id, availableBeds: { $gt: 0 } },
+      { $inc: { availableBeds: -1 } },
+      { new: true }
+    );
+    if (!listing) return res.status(409).json({ message: 'No beds are available on this listing' });
+  }
+
   app.status = status;
   if (status !== 'withdrawn') app.decidedAt = new Date();
   await app.save();

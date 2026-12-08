@@ -1,6 +1,8 @@
 const express = require('express');
 const MaintenanceRequest = require('../models/MaintenanceRequest');
 const Listing = require('../models/Listing');
+const Application = require('../models/Application');
+const User = require('../models/User');
 const { protect, allow } = require('../middleware/auth');
 const { accept, reject, resolve } = require('../controllers/technicianController');
 const { pick, notFound, sameId, queryString } = require('../utils/http');
@@ -34,7 +36,10 @@ const canView = (req, r) => {
 
 router.post('/', allow('user'), async (req, res) => {
   const listingId = req.body?.listing;
-  if (listingId && !(await Listing.exists({ _id: listingId }))) return notFound(res, 'Listing');
+  // Requests are filed against a place the user actually lives in (an approved application).
+  if (listingId && !(await Application.exists({ listing: listingId, applicant: req.user.id, status: 'approved' }))) {
+    return res.status(403).json({ message: 'You can only raise requests for a place you have been approved for' });
+  }
   const request = await MaintenanceRequest.create({
     ...pick(req.body, FIELDS),
     ...(listingId ? { listing: listingId } : {}),
@@ -97,6 +102,24 @@ router.delete('/:id', allow('user', 'admin'), async (req, res) => {
   }
   await request.deleteOne();
   return res.status(204).end();
+});
+
+// Listing owner (or admin) assigns a technician to an open request.
+router.patch('/:id/assign', allow('seller', 'admin'), async (req, res) => {
+  const technicianId = req.body?.technician;
+  const request = await MaintenanceRequest.findById(req.params.id).populate('listing', 'seller');
+  if (!request || !canView(req, request)) return notFound(res, 'Request');
+  if (!['Pending', 'In Progress'].includes(request.status)) {
+    return res.status(409).json({ message: `Request is already ${request.status}` });
+  }
+  const technician = technicianId && (await User.findOne({ _id: technicianId, role: 'technician', suspended: { $ne: true } }));
+  if (!technician) return notFound(res, 'Technician');
+
+  request.assignedTo = technician._id;
+  request.status = 'In Progress';
+  await request.save();
+  await request.populate(POPULATE);
+  return res.json(request);
 });
 
 // Technician workflow

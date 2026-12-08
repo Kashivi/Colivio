@@ -9,6 +9,8 @@ const userSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true, select: false },
     role: { type: String, enum: ROLES, default: 'user' },
+    // Set by an admin; suspended accounts cannot log in or use the API.
+    suspended: { type: Boolean, default: false },
     skill: {
       type: String,
       trim: true,

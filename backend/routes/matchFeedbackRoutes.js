@@ -3,6 +3,7 @@ const MatchFeedback = require('../models/MatchFeedback');
 const User = require('../models/User');
 const { protect, allow } = require('../middleware/auth');
 const { pick, notFound, sameId } = require('../utils/http');
+const { noteFeedback } = require('../services/matchModel');
 
 const router = express.Router();
 router.use(protect, allow('user', 'admin'));
@@ -23,6 +24,7 @@ router.post('/', allow('user'), async (req, res) => {
     user: req.user.id,
     matchedUser,
   });
+  noteFeedback();
   return res.status(201).json(feedback);
 });
 
@@ -45,6 +47,7 @@ router.patch('/:id', allow('user'), async (req, res) => {
   if (!feedback || !isOwner(req, feedback)) return notFound(res, 'Feedback');
   feedback.set(pick(req.body, EDITABLE));
   await feedback.save();
+  noteFeedback();
   return res.json(feedback);
 });
 
